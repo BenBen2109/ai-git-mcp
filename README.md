@@ -185,9 +185,12 @@ Handling, Code Quality, Performance, Style), writes the review in **English** fo
 format, and posts it as a PR comment. Optionally validates against a Redmine spec URL.
 
 ```
-/ai-git:aireview 42
+/ai-git:aireview https://github.com/org/repo/pull/42
 /ai-git:aireview https://github.com/org/repo/pull/42 https://redmine.example.com/issues/1234
 ```
+
+Prefer the **full PR URL** — it tells `gh` which repo the PR is in. A bare number (`42`) only
+resolves when `repo_path` is the PR's repository.
 
 → `git_pr_view` → *(agent reviews, + Redmine spec via the agent's redmine tools if given)* → `git_pr_comment`
 

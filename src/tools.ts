@@ -338,7 +338,11 @@ Args:
 
 Returns JSON: { number, title, body, state, author, baseRefName, headRefName, url, additions, deletions, changedFiles, files: [{ path, additions, deletions }], diff, diffTruncated }`,
       inputSchema: {
-        pr: z.union([z.string(), z.number()]).describe("PR number or URL"),
+        pr: z
+          .union([z.string(), z.number()])
+          .describe(
+            "Full PR URL (preferred — identifies the repo, works from any cwd). A bare number only resolves when repo_path is the PR's repository."
+          ),
         max_bytes: z.number().int().min(1000).max(2000000).optional().describe("Truncate diff above this many bytes"),
         repo_path: repoPath,
       },
@@ -366,7 +370,11 @@ Args:
 
 Returns JSON: { url }`,
       inputSchema: {
-        pr: z.union([z.string(), z.number()]).describe("PR number or URL"),
+        pr: z
+          .union([z.string(), z.number()])
+          .describe(
+            "Full PR URL (preferred — identifies the repo, works from any cwd). A bare number only resolves when repo_path is the PR's repository."
+          ),
         body: z.string().min(1, "Comment body is required").describe("Comment body in markdown"),
         repo_path: repoPath,
       },

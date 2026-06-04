@@ -182,7 +182,11 @@ export function registerPrompts(server: McpServer): void {
       title: "AI Review PR",
       description: "Review a GitHub PR against the team checklist and post the review as a PR comment.",
       argsSchema: {
-        pr: z.string().describe("PR number or URL to review"),
+        pr: z
+          .string()
+          .describe(
+            "Full PR URL (e.g. https://github.com/org/repo/pull/42) — the URL identifies the repo. A bare number only works when repo_path is the PR's repository."
+          ),
         spec: z.string().optional().describe("Optional Redmine issue URL with the spec to validate against"),
       },
     },
