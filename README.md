@@ -114,7 +114,7 @@ env = { LEANTIME_BASE_URL = "https://leantime.example.com", LEANTIME_API_KEY = "
 
 Restart the client (or reload the MCP config). Then check the server is connected:
 
-- **Claude Code:** run `/mcp` — `ai-git` should show **12 tools** and **4 prompts**.
+- **Claude Code:** run `/mcp` — `ai-git` should show **14 tools** and **4 prompts**.
 - **Codex:** the `ai-git` tools appear in the tool list at startup.
 
 ## Configuration (env)
@@ -125,6 +125,7 @@ Restart the client (or reload the MCP config). Then check the server is connecte
 | `LEANTIME_API_KEY` | ticket tools | sent as the `x-api-key` header |
 | `LEANTIME_USER_ID` | recommended | numeric id used to filter *your* tickets |
 | `LEANTIME_PICK_LIMIT` | optional | max tickets listed (default 30) |
+| `SLACK_WEBHOOK_URL` | Slack tools | Incoming Webhook URL; the channel is fixed on the Slack side |
 
 The git-only tools (`git_status`, `git_staged_diff`, `git_commit`, `git_log_for_pr`,
 `git_create_branch`, `git_create_or_update_pr`, `git_undo_last_commit`) work **without any Leantime
@@ -176,7 +177,10 @@ is named `type/<id>-<slug>`, the Leantime ticket is auto-linked and embedded.
 /ai-git:aipr focus on the migration   # optional hint to steer the PR
 ```
 
-→ `git_status` + `git_log_for_pr` → *(agent writes title/body)* → `git_create_or_update_pr`
+→ `git_status` + `git_log_for_pr` → *(agent writes title/body)* → `git_create_or_update_pr` → `slack_post_pr`
+
+After the PR is created/updated, it sends a formatted notification to the team Slack channel
+(via `SLACK_WEBHOOK_URL`). If Slack isn't configured, that step is skipped with a note.
 
 ### `/ai-git:aireview <pr> [spec]` — review a PR and post the review
 
@@ -227,6 +231,13 @@ directory) unless noted.
 | `git_create_or_update_pr` | `title`, `body`, `ticket_id?`, `base?`, `draft?`, `repo_path?` | `{ url, number, action }` |
 | `git_pr_comment` | `pr`, `body`, `repo_path?` | `{ url }` — posts a comment (e.g. a review); never approves/merges |
 | `git_undo_last_commit` | `repo_path?` | `{ undoneSha, message }` |
+
+### Slack
+
+| Tool | Params | Returns |
+|-|-|-|
+| `slack_post_pr` | `title`, `url`, `action?`, `author?`, `branch?`, `base?`, `ticket_id?` | `{ ok }` — formatted PR notification to the webhook channel (includes the Leantime ticket if `ticket_id` given) |
+| `slack_send_message` | `text` | `{ ok }` — plain Slack mrkdwn message |
 
 Notes:
 - `git_commit` fails with an actionable message if nothing is staged.

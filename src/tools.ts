@@ -16,6 +16,7 @@ import {
   status,
   undoLastCommit,
 } from "./git.js";
+import { postPr, sendMessage } from "./slack.js";
 import { getTicketDetail, listMyTickets, listUsers } from "./tickets.js";
 
 type ToolResponse = {
@@ -383,6 +384,65 @@ Returns JSON: { url }`,
     async ({ pr, body, repo_path }) => {
       try {
         return ok({ ...(await prComment(pr, body, repo_path)) });
+      } catch (e) {
+        return fail(e);
+      }
+    }
+  );
+
+  server.registerTool(
+    "slack_post_pr",
+    {
+      title: "Slack Post PR",
+      description: `Send a formatted PR notification to the configured Slack channel (Incoming Webhook). Used by the aipr workflow after a PR is created/updated.
+
+Requires SLACK_WEBHOOK_URL in the server env. If ticket_id is given, the linked Leantime ticket (headline + status) is included.
+
+Args:
+  - title (string): PR title
+  - url (string): PR URL
+  - action ('created'|'updated', optional): controls the header (🚀 New PR / 🔄 PR Updated)
+  - author (string, optional), branch (string, optional), base (string, optional)
+  - ticket_id (string|number, optional): Leantime ticket to include
+
+Returns JSON: { ok: true }`,
+      inputSchema: {
+        title: z.string().min(1).describe("PR title"),
+        url: z.string().min(1).describe("PR URL"),
+        action: z.enum(["created", "updated"]).optional().describe("PR action for the header"),
+        author: z.string().optional().describe("PR author"),
+        branch: z.string().optional().describe("Head branch"),
+        base: z.string().optional().describe("Base branch"),
+        ticket_id: z.union([z.string(), z.number()]).optional().describe("Leantime ticket id to include"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    async ({ title, url, action, author, branch, base, ticket_id }) => {
+      try {
+        return ok({ ...(await postPr({ title, url, action, author, branch, base, ticketId: ticket_id })) });
+      } catch (e) {
+        return fail(e);
+      }
+    }
+  );
+
+  server.registerTool(
+    "slack_send_message",
+    {
+      title: "Slack Send Message",
+      description: `Send a plain-text (markdown) message to the configured Slack channel (Incoming Webhook). Requires SLACK_WEBHOOK_URL.
+
+Args:
+  - text (string): the message (Slack mrkdwn)
+
+Returns JSON: { ok: true }`,
+      inputSchema: { text: z.string().min(1, "Message text is required").describe("Message text (Slack mrkdwn)") },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    async ({ text }) => {
+      try {
+        await sendMessage(text);
+        return ok({ ok: true });
       } catch (e) {
         return fail(e);
       }

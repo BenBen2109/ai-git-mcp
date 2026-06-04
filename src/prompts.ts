@@ -169,7 +169,10 @@ export function registerPrompts(server: McpServer): void {
           hint ? `   Steer: ${hint}` : "",
           "6. Call `git_create_or_update_pr` with the title, body, and the chosen ticket_id (if any)",
           "   so the ticket is embedded in the PR.",
-          "7. Give me the PR URL.",
+          "7. Call `slack_post_pr` with the returned PR url, the action (created/updated), the title,",
+          "   branch, base and ticket_id to notify the team channel. If Slack isn't configured the",
+          "   tool errors — just mention it and continue.",
+          "8. Give me the PR URL.",
         ]
           .filter(Boolean)
           .join("\n")
