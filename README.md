@@ -48,7 +48,12 @@ You do **not** need to clone this repo. `npx` fetches and builds it for you (see
 |-|-|
 | `LEANTIME_BASE_URL` | Your Leantime URL, e.g. `https://leantime.example.com` |
 | `LEANTIME_API_KEY` | Leantime → your profile → **API Keys** → generate one |
-| `LEANTIME_USER_ID` | Your numeric user id (in your profile URL, or ask an admin) |
+| `LEANTIME_USER_ID` | Your numeric user id — see the tip below |
+
+> **Finding your `LEANTIME_USER_ID` the easy way** (replaces ai-git-fish's installer fzf picker):
+> set just `LEANTIME_BASE_URL` + `LEANTIME_API_KEY` first, restart, then ask the agent to run
+> **`leantime_list_users`**. It prints every user with their `id` — copy yours into the env and
+> restart. (Or: open your profile and read the id from the URL, e.g. `.../users/editUser/5` → `5`.)
 
 ### 2. Add the server to your client
 
@@ -109,7 +114,7 @@ env = { LEANTIME_BASE_URL = "https://leantime.example.com", LEANTIME_API_KEY = "
 
 Restart the client (or reload the MCP config). Then check the server is connected:
 
-- **Claude Code:** run `/mcp` — `ai-git` should show **9 tools** and **3 prompts**.
+- **Claude Code:** run `/mcp` — `ai-git` should show **10 tools** and **3 prompts**.
 - **Codex:** the `ai-git` tools appear in the tool list at startup.
 
 ## Configuration (env)
@@ -178,6 +183,7 @@ directory) unless noted.
 
 | Tool | Params | Returns |
 |-|-|-|
+| `leantime_list_users` | — | `{ count, users: [{ id, name, username, isConfigured }] }` (setup helper to find your `LEANTIME_USER_ID`) |
 | `leantime_list_my_tickets` | `limit?` (1–100) | `{ count, tickets: [{ id, headline, statusLabel, projectName, dueDate, url }] }` |
 | `leantime_get_ticket` | `id` | `{ found, id, headline, description, statusLabel, dueDate, url, markdown }` |
 

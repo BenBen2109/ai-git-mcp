@@ -5,7 +5,7 @@
  * are ported from ai-git-fish (leantime/src/pick-ticket.ts) to preserve behaviour.
  */
 import { configuredPickLimit, leantimeConfig } from "./constants.js";
-import { fetchAllTickets, fetchTicket, type LeantimeTicket } from "./leantime.js";
+import { fetchAllTickets, fetchTicket, fetchUsers, type LeantimeTicket } from "./leantime.js";
 
 // Leantime status int → label. Extend as ids are confirmed.
 const STATUS_LABEL: Record<string, string> = {
@@ -129,6 +129,31 @@ export async function listMyTickets(limit?: number): Promise<TicketSummary[]> {
   if (me) tickets = tickets.filter((t) => String(t.editorId) === String(me));
   tickets.sort((a, b) => Number(b.id) - Number(a.id));
   return tickets.slice(0, cap).map(summarize);
+}
+
+export interface UserSummary {
+  id: string | number;
+  name: string;
+  username: string;
+  isConfigured: boolean;
+}
+
+/**
+ * List Leantime users so the agent can help pick a LEANTIME_USER_ID — the MCP
+ * equivalent of ai-git-fish's installer fzf user-picker. Marks the currently
+ * configured user (if LEANTIME_USER_ID is set) with `isConfigured`.
+ */
+export async function listUsers(): Promise<UserSummary[]> {
+  const me = process.env.LEANTIME_USER_ID;
+  const users = await fetchUsers();
+  return users
+    .map((u) => ({
+      id: u.id,
+      name: [u.firstname, u.lastname].filter(Boolean).join(" ").trim() || `user ${u.id}`,
+      username: String(u.username ?? ""),
+      isConfigured: me != null && String(u.id) === String(me),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Full detail (description + PR markdown) for one ticket, or null if missing. */

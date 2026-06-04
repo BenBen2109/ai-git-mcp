@@ -14,7 +14,7 @@ import {
   status,
   undoLastCommit,
 } from "./git.js";
-import { getTicketDetail, listMyTickets } from "./tickets.js";
+import { getTicketDetail, listMyTickets, listUsers } from "./tickets.js";
 
 type ToolResponse = {
   content: { type: "text"; text: string }[];
@@ -67,6 +67,29 @@ Returns JSON: { count, tickets: [{ id, headline, statusLabel, projectName, dueDa
       try {
         const tickets = await listMyTickets(limit);
         return ok({ count: tickets.length, tickets });
+      } catch (e) {
+        return fail(e);
+      }
+    }
+  );
+
+  server.registerTool(
+    "leantime_list_users",
+    {
+      title: "List Leantime Users",
+      description: `List Leantime users so you can help the user find their numeric LEANTIME_USER_ID.
+
+This is the setup helper that replaces ai-git-fish's installer fzf user-picker: show this list, let the user identify themselves, then tell them to set LEANTIME_USER_ID in the MCP server env. Read-only.
+
+Returns JSON: { count, users: [{ id, name, username, isConfigured }] }
+(isConfigured is true for the id currently set in LEANTIME_USER_ID, if any.)`,
+      inputSchema: {},
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async () => {
+      try {
+        const users = await listUsers();
+        return ok({ count: users.length, users });
       } catch (e) {
         return fail(e);
       }
