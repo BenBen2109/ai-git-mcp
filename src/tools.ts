@@ -1,0 +1,303 @@
+/**
+ * Tool registration. Each tool is deterministic — the agent supplies any prose.
+ */
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { CHARACTER_LIMIT } from "./constants.js";
+import {
+  CommandError,
+  commit,
+  createBranch,
+  createOrUpdatePr,
+  logForPr,
+  stagedDiff,
+  status,
+  undoLastCommit,
+} from "./git.js";
+import { getTicketDetail, listMyTickets } from "./tickets.js";
+
+type ToolResponse = {
+  content: { type: "text"; text: string }[];
+  structuredContent?: Record<string, unknown>;
+  isError?: boolean;
+};
+
+/** Wrap structured data as a JSON tool response, truncating oversized text. */
+function ok(data: Record<string, unknown>): ToolResponse {
+  let text = JSON.stringify(data, null, 2);
+  if (text.length > CHARACTER_LIMIT) {
+    text = `${text.slice(0, CHARACTER_LIMIT)}\n…[response truncated at ${CHARACTER_LIMIT} chars]`;
+  }
+  return { content: [{ type: "text", text }], structuredContent: data };
+}
+
+/** Turn any thrown error into an actionable, non-throwing tool error. */
+function fail(error: unknown): ToolResponse {
+  const msg =
+    error instanceof CommandError || error instanceof Error
+      ? error.message
+      : String(error);
+  return { content: [{ type: "text", text: `Error: ${msg}` }], isError: true };
+}
+
+const repoPath = z
+  .string()
+  .optional()
+  .describe("Path to the git repository. Defaults to the server's working directory.");
+
+export function registerTools(server: McpServer): void {
+  // -- Leantime -------------------------------------------------------------
+
+  server.registerTool(
+    "leantime_list_my_tickets",
+    {
+      title: "List My Leantime Tickets",
+      description: `List Leantime tickets assigned to the configured user (LEANTIME_USER_ID), newest first.
+
+Use this to let the user pick a ticket before creating a branch (the aibranch workflow). Read-only.
+
+Args:
+  - limit (number, optional): max tickets to return (1-100, default from LEANTIME_PICK_LIMIT or 30)
+
+Returns JSON: { count, tickets: [{ id, headline, statusLabel, projectName, dueDate, url }] }`,
+      inputSchema: { limit: z.number().int().min(1).max(100).optional().describe("Max tickets to return") },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ limit }) => {
+      try {
+        const tickets = await listMyTickets(limit);
+        return ok({ count: tickets.length, tickets });
+      } catch (e) {
+        return fail(e);
+      }
+    }
+  );
+
+  server.registerTool(
+    "leantime_get_ticket",
+    {
+      title: "Get Leantime Ticket",
+      description: `Fetch one Leantime ticket's full detail, including an HTML-stripped description and a PR-ready markdown block.
+
+Use this for context when writing a commit/PR, or to preview the markdown that gets embedded in a PR body. Read-only.
+
+Args:
+  - id (string|number): the ticket id
+
+Returns JSON: { id, headline, description, statusLabel, dueDate, url, markdown } or { found: false }`,
+      inputSchema: { id: z.union([z.string(), z.number()]).describe("Ticket id") },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ id }) => {
+      try {
+        const detail = await getTicketDetail(id);
+        if (!detail) return ok({ found: false, id });
+        return ok({ found: true, ...detail });
+      } catch (e) {
+        return fail(e);
+      }
+    }
+  );
+
+  // -- Git: read ------------------------------------------------------------
+
+  server.registerTool(
+    "git_status",
+    {
+      title: "Git Status",
+      description: `Report the current branch, upstream ahead/behind counts, and staged/unstaged/untracked files.
+
+Use to orient before committing or opening a PR, and to parse a ticket id from a branch named \`type/<id>-<slug>\`. Read-only.
+
+Args:
+  - repo_path (string, optional): repository path (default: server cwd)
+
+Returns JSON: { branch, ahead, behind, staged[], unstaged[], untracked[] }`,
+      inputSchema: { repo_path: repoPath },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ repo_path }) => {
+      try {
+        return ok({ ...(await status(repo_path)) });
+      } catch (e) {
+        return fail(e);
+      }
+    }
+  );
+
+  server.registerTool(
+    "git_staged_diff",
+    {
+      title: "Git Staged Diff",
+      description: `Return the staged diff (\`git diff --cached\`) plus a per-file status list, for writing a commit message.
+
+This is the first step of the aicommit workflow: read the diff, write a Conventional Commit message, then call git_commit. Read-only.
+
+Args:
+  - repo_path (string, optional): repository path (default: server cwd)
+  - max_bytes (number, optional): truncate the diff above this size (default 100000)
+
+Returns JSON: { diff, files: [{ path, status }], isEmpty, truncated }`,
+      inputSchema: {
+        repo_path: repoPath,
+        max_bytes: z.number().int().min(1000).max(1000000).optional().describe("Truncate diff above this many bytes"),
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ repo_path, max_bytes }) => {
+      try {
+        return ok({ ...(await stagedDiff(repo_path, max_bytes)) });
+      } catch (e) {
+        return fail(e);
+      }
+    }
+  );
+
+  server.registerTool(
+    "git_log_for_pr",
+    {
+      title: "Git Log For PR",
+      description: `List commits on the current branch since the base branch, for writing a PR title/body (the aipr workflow).
+
+If base is omitted, it is auto-detected (origin/HEAD, else main/master). Read-only.
+
+Args:
+  - base (string, optional): base branch/ref to compare against
+  - repo_path (string, optional): repository path (default: server cwd)
+
+Returns JSON: { base, count, commits: [{ sha, subject, body }] }`,
+      inputSchema: { base: z.string().optional().describe("Base branch/ref"), repo_path: repoPath },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ base, repo_path }) => {
+      try {
+        const { base: realBase, commits } = await logForPr(base, repo_path);
+        return ok({ base: realBase, count: commits.length, commits });
+      } catch (e) {
+        return fail(e);
+      }
+    }
+  );
+
+  // -- Git: write -----------------------------------------------------------
+
+  server.registerTool(
+    "git_commit",
+    {
+      title: "Git Commit",
+      description: `Commit the currently staged changes with the given message (the agent-authored Conventional Commit).
+
+Fails with an actionable message if nothing is staged.
+
+Args:
+  - message (string): the full commit message (subject + optional body)
+  - repo_path (string, optional): repository path (default: server cwd)
+
+Returns JSON: { sha, shortStat }`,
+      inputSchema: {
+        message: z.string().min(1, "Commit message is required").describe("Full commit message"),
+        repo_path: repoPath,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ message, repo_path }) => {
+      try {
+        return ok({ ...(await commit(message, repo_path)) });
+      } catch (e) {
+        return fail(e);
+      }
+    }
+  );
+
+  server.registerTool(
+    "git_create_branch",
+    {
+      title: "Git Create Branch",
+      description: `Create (or switch to) a branch named \`type/<ticket_id>-<slug>\` (the aibranch workflow).
+
+If slug is omitted, the ticket headline is fetched from Leantime and slugified (Vietnamese diacritics handled).
+
+Args:
+  - ticket_id (string|number): Leantime ticket id
+  - type (string, optional): branch type prefix (default "feat")
+  - slug (string, optional): explicit slug; auto-derived from the ticket headline if omitted
+  - repo_path (string, optional): repository path (default: server cwd)
+
+Returns JSON: { branch, created }`,
+      inputSchema: {
+        ticket_id: z.union([z.string(), z.number()]).describe("Leantime ticket id"),
+        type: z.string().optional().describe("Branch type prefix, e.g. feat/fix/chore (default feat)"),
+        slug: z.string().optional().describe("Explicit slug; auto-derived from ticket headline if omitted"),
+        repo_path: repoPath,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ ticket_id, type, slug, repo_path }) => {
+      try {
+        return ok({ ...(await createBranch(type ?? "feat", ticket_id, slug, repo_path)) });
+      } catch (e) {
+        return fail(e);
+      }
+    }
+  );
+
+  server.registerTool(
+    "git_create_or_update_pr",
+    {
+      title: "Git Create Or Update PR",
+      description: `Push the current branch and create or update its GitHub PR (the aipr workflow). Requires \`gh\` authenticated.
+
+The agent supplies title and body. If ticket_id is given, the Leantime ticket markdown block is appended to the body. Detects an existing PR for the branch and edits it, otherwise creates a new one.
+
+Args:
+  - title (string): PR title
+  - body (string): PR body (markdown)
+  - ticket_id (string|number, optional): Leantime ticket to embed
+  - base (string, optional): base branch for a new PR
+  - draft (boolean, optional): open as draft (new PRs only)
+  - repo_path (string, optional): repository path (default: server cwd)
+
+Returns JSON: { url, number, action: "created" | "updated" }`,
+      inputSchema: {
+        title: z.string().min(1, "PR title is required").describe("PR title"),
+        body: z.string().describe("PR body in markdown"),
+        ticket_id: z.union([z.string(), z.number()]).optional().describe("Leantime ticket id to embed"),
+        base: z.string().optional().describe("Base branch (new PRs only)"),
+        draft: z.boolean().optional().describe("Open as draft (new PRs only)"),
+        repo_path: repoPath,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    async ({ title, body, ticket_id, base, draft, repo_path }) => {
+      try {
+        return ok({
+          ...(await createOrUpdatePr({ title, body, ticketId: ticket_id, base, draft, repoPath: repo_path })),
+        });
+      } catch (e) {
+        return fail(e);
+      }
+    }
+  );
+
+  server.registerTool(
+    "git_undo_last_commit",
+    {
+      title: "Git Undo Last Commit",
+      description: `Soft-reset the last commit (\`git reset --soft HEAD~1\`): removes the commit but keeps all its changes staged. Safe — no work is lost.
+
+Args:
+  - repo_path (string, optional): repository path (default: server cwd)
+
+Returns JSON: { undoneSha, message }`,
+      inputSchema: { repo_path: repoPath },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ repo_path }) => {
+      try {
+        return ok({ ...(await undoLastCommit(repo_path)) });
+      } catch (e) {
+        return fail(e);
+      }
+    }
+  );
+}

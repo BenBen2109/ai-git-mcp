@@ -1,0 +1,143 @@
+/**
+ * Ticket formatting + list/get logic.
+ *
+ * HTML stripping, entity decoding, status labels and the PR-ready markdown block
+ * are ported from ai-git-fish (leantime/src/pick-ticket.ts) to preserve behaviour.
+ */
+import { configuredPickLimit, leantimeConfig } from "./constants.js";
+import { fetchAllTickets, fetchTicket, type LeantimeTicket } from "./leantime.js";
+
+// Leantime status int → label. Extend as ids are confirmed.
+const STATUS_LABEL: Record<string, string> = {
+  "3": "Done",
+  "1": "In Progress",
+  "0": "To Do",
+};
+
+export function statusLabel(t: Pick<LeantimeTicket, "status">): string {
+  const raw = String(t.status ?? "");
+  return STATUS_LABEL[raw] ?? (raw ? `status ${raw}` : "unknown");
+}
+
+// Common named HTML entities seen in Leantime descriptions (incl. Vietnamese).
+// &amp; is decoded last so "&amp;lt;" stays literal.
+const NAMED_ENTITIES: Record<string, string> = {
+  nbsp: " ", mdash: "—", ndash: "–", hellip: "…",
+  lt: "<", gt: ">", quot: '"', apos: "'",
+  rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“",
+  agrave: "à", aacute: "á", egrave: "è", eacute: "é",
+  igrave: "ì", iacute: "í", ograve: "ò", oacute: "ó",
+  ocirc: "ô", ugrave: "ù", uacute: "ú",
+};
+
+export function decodeEntities(s: string): string {
+  return s
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&([a-z]+);/gi, (m, name) => NAMED_ENTITIES[name.toLowerCase()] ?? m)
+    .replace(/&amp;/gi, "&");
+}
+
+export function stripHtml(s: string): string {
+  return decodeEntities(s.replace(/<[^>]+>/g, ""))
+    .replace(/\r/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/[ \t]+/g, " ")
+    .trim();
+}
+
+function isZeroDate(s?: string | null): boolean {
+  return !s || s.startsWith("0000-00-00");
+}
+
+function fmtDate(s?: string | null): string {
+  return isZeroDate(s) ? "—" : String(s).split(" ")[0];
+}
+
+function ticketUrl(id: string | number): string {
+  const { baseUrl } = leantimeConfig();
+  return `${baseUrl.replace(/\/$/, "")}/#/tickets/showTicket/${id}`;
+}
+
+function headlineOf(t: LeantimeTicket): string {
+  return String(t.headline ?? "").replace(/\s+/g, " ").trim();
+}
+
+export interface TicketSummary {
+  id: string | number;
+  headline: string;
+  statusLabel: string;
+  projectName: string;
+  dueDate: string;
+  url: string;
+}
+
+export interface TicketDetail extends TicketSummary {
+  description: string;
+  markdown: string;
+}
+
+function summarize(t: LeantimeTicket): TicketSummary {
+  return {
+    id: t.id,
+    headline: headlineOf(t),
+    statusLabel: statusLabel(t),
+    projectName: String(t.projectName ?? "—"),
+    dueDate: fmtDate(t.dateToFinish),
+    url: ticketUrl(t.id),
+  };
+}
+
+/**
+ * Build a GitHub-PR-ready markdown block: a linked heading plus the description
+ * inside a collapsible <details>, so reviewers see the ticket inline AND get a
+ * click-through link to Leantime. Mirrors ai-git-fish's `markdown` output.
+ */
+export function ticketMarkdown(t: LeantimeTicket): string {
+  const head = headlineOf(t);
+  const url = ticketUrl(t.id);
+  let desc = stripHtml(String(t.description ?? "")) || "_No description._";
+  const MAX = 4000;
+  if (desc.length > MAX) desc = `${desc.slice(0, MAX)}…`;
+  const quoted = desc
+    .split("\n")
+    .map((l) => (l.trim() ? `> ${l}` : ">"))
+    .join("\n");
+  const meta = `> **Status:** ${statusLabel(t)}  •  **Assignee:** ${t.editorFirstname ?? "—"}  •  **Due:** ${fmtDate(t.dateToFinish)}`;
+  return [
+    `### 🎫 Leantime ticket`,
+    ``,
+    `**[#${t.id} — ${head}](${url})**`,
+    ``,
+    `<details open>`,
+    `<summary>📋 Ticket details</summary>`,
+    ``,
+    meta,
+    `>`,
+    quoted,
+    ``,
+    `</details>`,
+    ``,
+  ].join("\n");
+}
+
+/** Tickets assigned to LEANTIME_USER_ID, newest id first, capped at `limit`. */
+export async function listMyTickets(limit?: number): Promise<TicketSummary[]> {
+  const cap = limit ?? configuredPickLimit();
+  const me = process.env.LEANTIME_USER_ID;
+  let tickets = await fetchAllTickets();
+  if (me) tickets = tickets.filter((t) => String(t.editorId) === String(me));
+  tickets.sort((a, b) => Number(b.id) - Number(a.id));
+  return tickets.slice(0, cap).map(summarize);
+}
+
+/** Full detail (description + PR markdown) for one ticket, or null if missing. */
+export async function getTicketDetail(id: string | number): Promise<TicketDetail | null> {
+  const t = await fetchTicket(id);
+  if (!t) return null;
+  return {
+    ...summarize(t),
+    description: stripHtml(String(t.description ?? "")),
+    markdown: ticketMarkdown(t),
+  };
+}
