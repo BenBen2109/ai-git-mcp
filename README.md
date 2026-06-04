@@ -23,12 +23,59 @@ Agent (Claude/Codex)  ──calls tools──>  ai-git-mcp  ──>  git / gh CL
 - `git` and `gh` (GitHub CLI, authenticated via `gh auth login`) in `PATH`
 - A Leantime instance with an API key
 
-## Install & build
+## Quickest setup — just point at this repo (no clone, no build)
+
+Drop the config below into your client. `npx` downloads this repo, builds it once
+(via the `prepare` script), caches it, and runs it. Zero manual steps.
+
+**Claude Code** — `.mcp.json` (project) or `~/.claude.json`:
+
+```json
+{
+  "mcpServers": {
+    "ai-git": {
+      "command": "npx",
+      "args": ["-y", "github:BenBen2109/ai-git-mcp"],
+      "env": {
+        "LEANTIME_BASE_URL": "https://leantime.example.com",
+        "LEANTIME_API_KEY": "your-key",
+        "LEANTIME_USER_ID": "123"
+      }
+    }
+  }
+}
+```
+
+Or one command:
+
+```bash
+claude mcp add ai-git \
+  -e LEANTIME_BASE_URL=https://leantime.example.com \
+  -e LEANTIME_API_KEY=your-key \
+  -e LEANTIME_USER_ID=123 \
+  -- npx -y github:BenBen2109/ai-git-mcp
+```
+
+**Codex** — `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.ai-git]
+command = "npx"
+args = ["-y", "github:BenBen2109/ai-git-mcp"]
+env = { LEANTIME_BASE_URL = "https://leantime.example.com", LEANTIME_API_KEY = "your-key", LEANTIME_USER_ID = "123" }
+```
+
+> Pin a version by appending a tag/branch/commit: `github:BenBen2109/ai-git-mcp#v1.0.0`.
+> First launch is slower (it builds once); later launches use the npx cache.
+
+## Install & build (local / contributors)
 
 ```bash
 npm install
 npm run build   # → dist/index.js
 ```
+
+Then use the local-path config instead of the `npx` form (see *Local-path config* below).
 
 ## Configuration (env)
 
@@ -42,44 +89,25 @@ npm run build   # → dist/index.js
 Git-only tools (`git_status`, `git_commit`, …) work without any Leantime config. See
 [`.env.example`](.env.example).
 
-## Wire it up
+## Local-path config (alternative)
 
-### Claude Code
-
-`.mcp.json` (project) or `~/.claude.json`, or run `claude mcp add`:
+If you cloned and built locally, point at `dist/index.js` directly instead of `npx`:
 
 ```json
-{
-  "mcpServers": {
-    "ai-git": {
-      "command": "node",
-      "args": ["/absolute/path/to/ai-git-mcp/dist/index.js"],
-      "env": {
-        "LEANTIME_BASE_URL": "https://leantime.example.com",
-        "LEANTIME_API_KEY": "your-key",
-        "LEANTIME_USER_ID": "123"
-      }
-    }
-  }
-}
+{ "mcpServers": { "ai-git": {
+  "command": "node",
+  "args": ["/absolute/path/to/ai-git-mcp/dist/index.js"],
+  "env": { "LEANTIME_BASE_URL": "...", "LEANTIME_API_KEY": "...", "LEANTIME_USER_ID": "..." }
+}}}
 ```
 
-The three prompts appear as slash commands: `/ai-git:aicommit`, `/ai-git:aibranch`, `/ai-git:aipr`.
+## Slash commands & Codex note
 
-### Codex
+In Claude Code the three prompts appear as `/ai-git:aicommit`, `/ai-git:aibranch`, `/ai-git:aipr`.
 
-`~/.codex/config.toml`:
-
-```toml
-[mcp_servers.ai-git]
-command = "node"
-args = ["/absolute/path/to/ai-git-mcp/dist/index.js"]
-env = { LEANTIME_BASE_URL = "https://leantime.example.com", LEANTIME_API_KEY = "your-key", LEANTIME_USER_ID = "123" }
-```
-
-> **Note:** Codex reliably supports MCP **tools**. MCP prompts/slash-commands vary by version, so
-> in Codex just say *"run aicommit"* / *"open a PR for this branch"* and the agent calls the right
-> tools. Tool behaviour is identical across both clients.
+> Codex reliably supports MCP **tools**. MCP prompts/slash-commands vary by version, so in Codex
+> just say *"run aicommit"* / *"open a PR for this branch"* and the agent calls the right tools.
+> Tool behaviour is identical across both clients.
 
 ## Tools (9)
 
