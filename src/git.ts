@@ -326,6 +326,81 @@ export async function createOrUpdatePr(opts: {
 }
 
 // ---------------------------------------------------------------------------
+// PR view + comment (for the aireview workflow)
+// ---------------------------------------------------------------------------
+
+export interface PrView {
+  number: number;
+  title: string;
+  body: string;
+  state: string;
+  author: string;
+  baseRefName: string;
+  headRefName: string;
+  url: string;
+  additions: number;
+  deletions: number;
+  changedFiles: number;
+  files: { path: string; additions: number; deletions: number }[];
+  diff: string;
+  diffTruncated: boolean;
+}
+
+/** Fetch a PR's metadata + unified diff via gh. `pr` may be a number or a URL. */
+export async function prView(
+  pr: string | number,
+  repoPath?: string,
+  maxBytes = 200000
+): Promise<PrView> {
+  const cwd = await resolveRepo(repoPath);
+  const ref = String(pr);
+  const fields =
+    "number,title,body,state,author,baseRefName,headRefName,url,additions,deletions,changedFiles,files";
+  const meta = JSON.parse((await gh(["pr", "view", ref, "--json", fields], cwd)).stdout || "{}");
+
+  let diff = (await gh(["pr", "diff", ref], cwd)).stdout;
+  let diffTruncated = false;
+  if (diff.length > maxBytes) {
+    diff = `${diff.slice(0, maxBytes)}\n…[diff truncated at ${maxBytes} bytes]`;
+    diffTruncated = true;
+  }
+
+  return {
+    number: meta.number ?? 0,
+    title: meta.title ?? "",
+    body: meta.body ?? "",
+    state: meta.state ?? "",
+    author: meta.author?.login ?? "",
+    baseRefName: meta.baseRefName ?? "",
+    headRefName: meta.headRefName ?? "",
+    url: meta.url ?? "",
+    additions: meta.additions ?? 0,
+    deletions: meta.deletions ?? 0,
+    changedFiles: meta.changedFiles ?? 0,
+    files: (meta.files ?? []).map((f: { path: string; additions?: number; deletions?: number }) => ({
+      path: f.path,
+      additions: f.additions ?? 0,
+      deletions: f.deletions ?? 0,
+    })),
+    diff,
+    diffTruncated,
+  };
+}
+
+/** Post a comment on a PR via gh. `pr` may be a number or a URL. Returns the comment URL. */
+export async function prComment(
+  pr: string | number,
+  body: string,
+  repoPath?: string
+): Promise<{ url: string }> {
+  const cwd = await resolveRepo(repoPath);
+  const url = await withBodyFile(body, async (path) =>
+    (await gh(["pr", "comment", String(pr), "--body-file", path], cwd)).stdout.trim()
+  );
+  return { url };
+}
+
+// ---------------------------------------------------------------------------
 // undo last commit
 // ---------------------------------------------------------------------------
 

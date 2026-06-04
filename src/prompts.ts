@@ -26,6 +26,89 @@ function pickUserAndTicketSteps(purpose: string): string[] {
   ];
 }
 
+/** The mandatory English review output format for aireview. */
+const REVIEW_FORMAT = [
+  "# 🔍 Code Review:",
+  "",
+  "🔗 **PR**: <number>",
+  "",
+  "---",
+  "",
+  "## 🚨 REQUIRED CHANGES (Must fix)",
+  "",
+  "_If no critical issues found, use:_",
+  "✅ **No blocking issues found** - Code is ready for merge from a functional perspective.",
+  "",
+  "_If issues exist, for each:_",
+  "",
+  "### 1. **<Category>: <Issue title>**",
+  "",
+  "**File**: `<path>:<line-line>`",
+  "**Severity**: 🔴 Critical | 🟡 High | 🟠 Medium",
+  "",
+  "**Issue**:",
+  "```<language>",
+  "<problematic code>",
+  "```",
+  "",
+  "**Required Fix**:",
+  "```<language>",
+  "<corrected code>",
+  "```",
+  "",
+  "**Why**: <Clear technical explanation>",
+  "**Future Risk**: <What bug / failure / tech debt occurs if not fixed>",
+  "**Example**: <Concrete example illustrating the issue>",
+  "",
+  "---",
+  "",
+  "## 💡 SUGGESTIONS (Improvements, not blocking)",
+  "",
+  "### <Number>. **<Category>: <Suggestion title>**",
+  "",
+  "**File**: `<path>:<line-line>`",
+  "**Impact**: 🟢 Low | 🟠 Medium",
+  "",
+  "**Current**:",
+  "```<language>",
+  "<current code>",
+  "```",
+  "",
+  "**Suggestion**:",
+  "```<language>",
+  "<improved code or approach>",
+  "```",
+  "",
+  "**Benefit**: <Why this is better>",
+  "",
+  "---",
+  "",
+  "## 📋 REVIEW CHECKLIST",
+  "",
+  "- [x] **Functionality**: Verifies implementation correctness",
+  "- [x] **Security**: Checks for injection attacks, sensitive data, and security vulnerabilities",
+  "- [x] **Error Handling**: Ensures critical calls are properly handled",
+  "- [x] **Code Quality**: Assesses readability, style, and maintainability",
+  "- [x] **Performance**: Identifies optimization opportunities",
+  "- [x] **Code Style/Readability**: Naming conventions, formatting, no debug/commented-out code",
+  "",
+  "---",
+  "",
+  "## ✅ WHAT'S GOOD (No changes needed)",
+  "",
+  "1. ✅ <Positive point>",
+  "",
+  "---",
+  "",
+  "## 📋 ACTION ITEMS",
+  "",
+  "### Before Merge (Required):",
+  "- [ ] <Required item>",
+  "",
+  "### After Merge (Recommended):",
+  "- [ ] <Suggested item>",
+].join("\n");
+
 export function registerPrompts(server: McpServer): void {
   server.registerPrompt(
     "aicommit",
@@ -90,6 +173,42 @@ export function registerPrompts(server: McpServer): void {
         ]
           .filter(Boolean)
           .join("\n")
+      )
+  );
+
+  server.registerPrompt(
+    "aireview",
+    {
+      title: "AI Review PR",
+      description: "Review a GitHub PR against the team checklist and post the review as a PR comment.",
+      argsSchema: {
+        pr: z.string().describe("PR number or URL to review"),
+        spec: z.string().optional().describe("Optional Redmine issue URL with the spec to validate against"),
+      },
+    },
+    ({ pr, spec }) =>
+      userText(
+        [
+          `Review pull request: ${pr}`,
+          "",
+          "Workflow:",
+          "1. Call `git_pr_view` to fetch the PR metadata and diff.",
+          spec
+            ? `2. Fetch the spec from this Redmine issue and validate the PR against it: ${spec}`
+            : "2. (No spec provided — review on its own merits.)",
+          "3. Review the diff against the checklist: Functionality, Security, Error Handling,",
+          "   Code Quality, Performance, Code Style/Readability. Cite concrete file paths and",
+          "   line numbers, with code snippets and required fixes.",
+          "4. Write the review in ENGLISH, following the OUTPUT FORMAT below EXACTLY.",
+          "5. Show me the review, then call `git_pr_comment` to post it on the PR.",
+          "",
+          "Boundaries: do NOT approve or merge the PR (human review required); do NOT change code",
+          "without explicit approval; do NOT review documentation-only changes as code.",
+          "",
+          "=== OUTPUT FORMAT (MUST FOLLOW EXACTLY) ===",
+          "",
+          REVIEW_FORMAT,
+        ].join("\n")
       )
   );
 }

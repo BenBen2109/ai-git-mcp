@@ -10,6 +10,8 @@ import {
   createBranch,
   createOrUpdatePr,
   logForPr,
+  prComment,
+  prView,
   stagedDiff,
   status,
   undoLastCommit,
@@ -317,6 +319,62 @@ Returns JSON: { url, number, action: "created" | "updated" }`,
         return ok({
           ...(await createOrUpdatePr({ title, body, ticketId: ticket_id, base, draft, repoPath: repo_path })),
         });
+      } catch (e) {
+        return fail(e);
+      }
+    }
+  );
+
+  server.registerTool(
+    "git_pr_view",
+    {
+      title: "Git PR View",
+      description: `Fetch a GitHub PR's metadata and unified diff via gh, for reviewing it (the aireview workflow). Read-only.
+
+Args:
+  - pr (string|number): PR number or URL
+  - max_bytes (number, optional): truncate the diff above this size (default 200000)
+  - repo_path (string, optional): repository path (default: server cwd)
+
+Returns JSON: { number, title, body, state, author, baseRefName, headRefName, url, additions, deletions, changedFiles, files: [{ path, additions, deletions }], diff, diffTruncated }`,
+      inputSchema: {
+        pr: z.union([z.string(), z.number()]).describe("PR number or URL"),
+        max_bytes: z.number().int().min(1000).max(2000000).optional().describe("Truncate diff above this many bytes"),
+        repo_path: repoPath,
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async ({ pr, max_bytes, repo_path }) => {
+      try {
+        return ok({ ...(await prView(pr, repo_path, max_bytes)) });
+      } catch (e) {
+        return fail(e);
+      }
+    }
+  );
+
+  server.registerTool(
+    "git_pr_comment",
+    {
+      title: "Git PR Comment",
+      description: `Post a comment on a GitHub PR via gh — used to publish a code review. Does NOT approve or merge the PR (human review required).
+
+Args:
+  - pr (string|number): PR number or URL
+  - body (string): the comment body (markdown)
+  - repo_path (string, optional): repository path (default: server cwd)
+
+Returns JSON: { url }`,
+      inputSchema: {
+        pr: z.union([z.string(), z.number()]).describe("PR number or URL"),
+        body: z.string().min(1, "Comment body is required").describe("Comment body in markdown"),
+        repo_path: repoPath,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    async ({ pr, body, repo_path }) => {
+      try {
+        return ok({ ...(await prComment(pr, body, repo_path)) });
       } catch (e) {
         return fail(e);
       }

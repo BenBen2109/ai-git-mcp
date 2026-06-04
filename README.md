@@ -114,7 +114,7 @@ env = { LEANTIME_BASE_URL = "https://leantime.example.com", LEANTIME_API_KEY = "
 
 Restart the client (or reload the MCP config). Then check the server is connected:
 
-- **Claude Code:** run `/mcp` — `ai-git` should show **10 tools** and **3 prompts**.
+- **Claude Code:** run `/mcp` — `ai-git` should show **12 tools** and **4 prompts**.
 - **Codex:** the `ai-git` tools appear in the tool list at startup.
 
 ## Configuration (env)
@@ -178,6 +178,21 @@ is named `type/<id>-<slug>`, the Leantime ticket is auto-linked and embedded.
 
 → `git_status` + `git_log_for_pr` → *(agent writes title/body)* → `git_create_or_update_pr`
 
+### `/ai-git:aireview <pr> [spec]` — review a PR and post the review
+
+Fetches the PR + diff, reviews it against the team checklist (Functionality, Security, Error
+Handling, Code Quality, Performance, Style), writes the review in **English** following a fixed
+format, and posts it as a PR comment. Optionally validates against a Redmine spec URL.
+
+```
+/ai-git:aireview 42
+/ai-git:aireview https://github.com/org/repo/pull/42 https://redmine.example.com/issues/1234
+```
+
+→ `git_pr_view` → *(agent reviews, + Redmine spec via the agent's redmine tools if given)* → `git_pr_comment`
+
+Boundaries: never approves or merges, never changes code without approval.
+
 ## Tools reference
 
 All tools return JSON. Each accepts an optional `repo_path` (defaults to the server's working
@@ -198,6 +213,7 @@ directory) unless noted.
 | `git_status` | `repo_path?` | `{ branch, ahead, behind, staged[], unstaged[], untracked[] }` |
 | `git_staged_diff` | `repo_path?`, `max_bytes?` | `{ diff, files: [{ path, status }], isEmpty, truncated }` |
 | `git_log_for_pr` | `base?`, `repo_path?` | `{ base, count, commits: [{ sha, subject, body }] }` |
+| `git_pr_view` | `pr`, `max_bytes?`, `repo_path?` | `{ number, title, body, state, author, baseRefName, headRefName, url, additions, deletions, changedFiles, files[], diff, diffTruncated }` |
 
 ### Git — write
 
@@ -206,6 +222,7 @@ directory) unless noted.
 | `git_commit` | `message`, `repo_path?` | `{ sha, shortStat }` |
 | `git_create_branch` | `ticket_id`, `type?`, `slug?`, `repo_path?` | `{ branch, created }` |
 | `git_create_or_update_pr` | `title`, `body`, `ticket_id?`, `base?`, `draft?`, `repo_path?` | `{ url, number, action }` |
+| `git_pr_comment` | `pr`, `body`, `repo_path?` | `{ url }` — posts a comment (e.g. a review); never approves/merges |
 | `git_undo_last_commit` | `repo_path?` | `{ undoneSha, message }` |
 
 Notes:
