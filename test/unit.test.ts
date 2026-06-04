@@ -63,10 +63,19 @@ describe("stripHtml", () => {
 });
 
 describe("statusLabel", () => {
-  it("maps known status ids", () => {
-    expect(statusLabel({ status: 3 })).toBe("Done");
-    expect(statusLabel({ status: "1" })).toBe("In Progress");
-    expect(statusLabel({ status: 0 })).toBe("To Do");
+  it("maps Leantime default ids via the fallback", () => {
+    expect(statusLabel({ status: 0 })).toBe("Done");
+    expect(statusLabel({ status: "1" })).toBe("Blocked");
+    expect(statusLabel({ status: 3 })).toBe("New");
+    expect(statusLabel({ status: 4 })).toBe("In Progress");
+    expect(statusLabel({ status: -1 })).toBe("Archived");
+  });
+
+  it("prefers dynamic labels when provided", () => {
+    const labels = { "3": "Custom Name" };
+    expect(statusLabel({ status: 3 }, labels)).toBe("Custom Name");
+    // falls back to defaults for ids missing from the dynamic map
+    expect(statusLabel({ status: 0 }, labels)).toBe("Done");
   });
 
   it("falls back for unknown / missing", () => {
@@ -83,7 +92,7 @@ describe("ticketMarkdown", () => {
 
   it("renders a linked heading and collapsible details", async () => {
     const { ticketMarkdown } = await import("../src/tickets.js");
-    const md = ticketMarkdown({ id: 42, headline: "Fix login", description: "<p>Broken</p>", status: 1 });
+    const md = ticketMarkdown({ id: 42, headline: "Fix login", description: "<p>Broken</p>", status: 4 });
     expect(md).toContain("[#42 — Fix login](https://leantime.test/#/tickets/showTicket/42)");
     expect(md).toContain("<details open>");
     expect(md).toContain("> Broken");

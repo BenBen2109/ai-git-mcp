@@ -54,6 +54,22 @@ export async function fetchAllTickets(): Promise<LeantimeTicket[]> {
   return (await rpc<LeantimeTicket[]>("leantime.rpc.tickets.tickets.getAll")) ?? [];
 }
 
+export interface LeantimeStatusLabel {
+  name: string;
+  [k: string]: unknown;
+}
+
+/**
+ * Fetch the instance's status-id → label map (e.g. { "3": { name: "New" } }).
+ * Status ids are configurable per Leantime instance, so this is the only reliable
+ * source of labels — never hardcode them.
+ */
+export async function fetchStatusLabels(): Promise<Record<string, LeantimeStatusLabel>> {
+  return (await rpc<Record<string, LeantimeStatusLabel>>(
+    "leantime.rpc.tickets.tickets.getStatusLabels"
+  )) ?? {};
+}
+
 /** Fetch a single ticket by id, or null if not found. */
 export async function fetchTicket(id: string | number): Promise<LeantimeTicket | null> {
   const all = await fetchAllTickets();

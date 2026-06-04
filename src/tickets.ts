@@ -5,18 +5,52 @@
  * are ported from ai-git-fish (leantime/src/pick-ticket.ts) to preserve behaviour.
  */
 import { configuredPickLimit, leantimeConfig } from "./constants.js";
-import { fetchAllTickets, fetchTicket, fetchUsers, type LeantimeTicket } from "./leantime.js";
+import {
+  fetchAllTickets,
+  fetchStatusLabels,
+  fetchTicket,
+  fetchUsers,
+  type LeantimeTicket,
+} from "./leantime.js";
 
-// Leantime status int → label. Extend as ids are confirmed.
-const STATUS_LABEL: Record<string, string> = {
-  "3": "Done",
-  "1": "In Progress",
-  "0": "To Do",
+/**
+ * Fallback status map = Leantime's built-in defaults, used only when the dynamic
+ * fetch fails. The authoritative labels come from fetchStatusLabels() at runtime.
+ */
+const STATUS_LABEL_FALLBACK: Record<string, string> = {
+  "0": "Done",
+  "1": "Blocked",
+  "2": "Waiting for Approval",
+  "3": "New",
+  "4": "In Progress",
+  "-1": "Archived",
 };
 
-export function statusLabel(t: Pick<LeantimeTicket, "status">): string {
+/** Process-lifetime cache of the instance's status labels (only cached on success). */
+let statusLabelCache: Record<string, string> | null = null;
+
+async function loadStatusLabels(): Promise<Record<string, string>> {
+  if (statusLabelCache) return statusLabelCache;
+  try {
+    const raw = await fetchStatusLabels();
+    const map: Record<string, string> = {};
+    for (const [id, def] of Object.entries(raw)) {
+      if (def?.name) map[id] = def.name;
+    }
+    if (Object.keys(map).length) {
+      statusLabelCache = map;
+      return map;
+    }
+  } catch {
+    // fall through to the static defaults
+  }
+  return STATUS_LABEL_FALLBACK;
+}
+
+export function statusLabel(t: Pick<LeantimeTicket, "status">, labels?: Record<string, string>): string {
   const raw = String(t.status ?? "");
-  return STATUS_LABEL[raw] ?? (raw ? `status ${raw}` : "unknown");
+  const map = labels ?? STATUS_LABEL_FALLBACK;
+  return map[raw] ?? STATUS_LABEL_FALLBACK[raw] ?? (raw ? `status ${raw}` : "unknown");
 }
 
 // Common named HTML entities seen in Leantime descriptions (incl. Vietnamese).
@@ -81,12 +115,12 @@ export interface TicketDetail extends TicketSummary {
   markdown: string;
 }
 
-function summarize(t: LeantimeTicket): TicketSummary {
+function summarize(t: LeantimeTicket, labels?: Record<string, string>): TicketSummary {
   const desc = stripHtml(String(t.description ?? ""));
   return {
     id: t.id,
     headline: headlineOf(t),
-    statusLabel: statusLabel(t),
+    statusLabel: statusLabel(t, labels),
     projectName: String(t.projectName ?? "—"),
     assignee: String(t.editorFirstname ?? "—"),
     dueDate: fmtDate(t.dateToFinish),
@@ -100,7 +134,7 @@ function summarize(t: LeantimeTicket): TicketSummary {
  * inside a collapsible <details>, so reviewers see the ticket inline AND get a
  * click-through link to Leantime. Mirrors ai-git-fish's `markdown` output.
  */
-export function ticketMarkdown(t: LeantimeTicket): string {
+export function ticketMarkdown(t: LeantimeTicket, labels?: Record<string, string>): string {
   const head = headlineOf(t);
   const url = ticketUrl(t.id);
   let desc = stripHtml(String(t.description ?? "")) || "_No description._";
@@ -110,7 +144,7 @@ export function ticketMarkdown(t: LeantimeTicket): string {
     .split("\n")
     .map((l) => (l.trim() ? `> ${l}` : ">"))
     .join("\n");
-  const meta = `> **Status:** ${statusLabel(t)}  •  **Assignee:** ${t.editorFirstname ?? "—"}  •  **Due:** ${fmtDate(t.dateToFinish)}`;
+  const meta = `> **Status:** ${statusLabel(t, labels)}  •  **Assignee:** ${t.editorFirstname ?? "—"}  •  **Due:** ${fmtDate(t.dateToFinish)}`;
   return [
     `### 🎫 Leantime ticket`,
     ``,
@@ -132,10 +166,11 @@ export function ticketMarkdown(t: LeantimeTicket): string {
 export async function listMyTickets(limit?: number): Promise<TicketSummary[]> {
   const cap = limit ?? configuredPickLimit();
   const me = process.env.LEANTIME_USER_ID;
-  let tickets = await fetchAllTickets();
+  const [labels, all] = await Promise.all([loadStatusLabels(), fetchAllTickets()]);
+  let tickets = all;
   if (me) tickets = tickets.filter((t) => String(t.editorId) === String(me));
   tickets.sort((a, b) => Number(b.id) - Number(a.id));
-  return tickets.slice(0, cap).map(summarize);
+  return tickets.slice(0, cap).map((t) => summarize(t, labels));
 }
 
 export interface UserSummary {
@@ -165,11 +200,11 @@ export async function listUsers(): Promise<UserSummary[]> {
 
 /** Full detail (description + PR markdown) for one ticket, or null if missing. */
 export async function getTicketDetail(id: string | number): Promise<TicketDetail | null> {
-  const t = await fetchTicket(id);
+  const [labels, t] = await Promise.all([loadStatusLabels(), fetchTicket(id)]);
   if (!t) return null;
   return {
-    ...summarize(t),
+    ...summarize(t, labels),
     description: stripHtml(String(t.description ?? "")),
-    markdown: ticketMarkdown(t),
+    markdown: ticketMarkdown(t, labels),
   };
 }
