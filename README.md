@@ -184,7 +184,7 @@ directory) unless noted.
 | Tool | Params | Returns |
 |-|-|-|
 | `leantime_list_users` | — | `{ count, users: [{ id, name, username, isConfigured }] }` (setup helper to find your `LEANTIME_USER_ID`) |
-| `leantime_list_my_tickets` | `limit?` (1–100) | `{ count, tickets: [{ id, headline, statusLabel, projectName, dueDate, url }] }` |
+| `leantime_list_my_tickets` | `limit?` (1–100) | `{ count, tickets: [{ id, headline, statusLabel, projectName, assignee, dueDate, url, description }] }` (description is a ~200-char snippet, like the fzf preview) |
 | `leantime_get_ticket` | `id` | `{ found, id, headline, description, statusLabel, dueDate, url, markdown }` |
 
 ### Git — read-only

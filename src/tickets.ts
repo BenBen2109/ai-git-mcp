@@ -63,28 +63,35 @@ function headlineOf(t: LeantimeTicket): string {
   return String(t.headline ?? "").replace(/\s+/g, " ").trim();
 }
 
+/** Max length of the description snippet shown in list results (preview-like). */
+const SNIPPET_MAX = 200;
+
 export interface TicketSummary {
   id: string | number;
   headline: string;
   statusLabel: string;
   projectName: string;
+  assignee: string;
   dueDate: string;
   url: string;
+  description: string;
 }
 
 export interface TicketDetail extends TicketSummary {
-  description: string;
   markdown: string;
 }
 
 function summarize(t: LeantimeTicket): TicketSummary {
+  const desc = stripHtml(String(t.description ?? ""));
   return {
     id: t.id,
     headline: headlineOf(t),
     statusLabel: statusLabel(t),
     projectName: String(t.projectName ?? "—"),
+    assignee: String(t.editorFirstname ?? "—"),
     dueDate: fmtDate(t.dateToFinish),
     url: ticketUrl(t.id),
+    description: desc.length > SNIPPET_MAX ? `${desc.slice(0, SNIPPET_MAX)}…` : desc,
   };
 }
 
