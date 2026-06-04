@@ -162,6 +162,10 @@ from the ticket headline, Vietnamese diacritics handled).
 
 → `leantime_list_my_tickets` → *(you pick)* → `git_create_branch`
 
+If `LEANTIME_USER_ID` isn't set (or you want someone else's tickets), the agent calls
+`leantime_list_users` first, you pick a person, and it lists that user's tickets via `assignee_id`
+— the equivalent of ai-git-fish's fzf user picker.
+
 ### `/ai-git:aipr [hint]` — open or update a GitHub PR
 
 Pushes the branch and creates (or updates) its PR with an AI-written title and body. If the branch
@@ -184,7 +188,7 @@ directory) unless noted.
 | Tool | Params | Returns |
 |-|-|-|
 | `leantime_list_users` | — | `{ count, users: [{ id, name, username, isConfigured }] }` (setup helper to find your `LEANTIME_USER_ID`) |
-| `leantime_list_my_tickets` | `limit?` (1–100) | `{ count, tickets: [{ id, headline, statusLabel, projectName, assignee, dueDate, url, description }] }` (description is a ~200-char snippet, like the fzf preview) |
+| `leantime_list_my_tickets` | `limit?` (1–100), `assignee_id?` | `{ count, assigneeId, filtered, tickets: [{ id, headline, statusLabel, projectName, assignee, dueDate, url, description }] }` (description is a ~200-char snippet, like the fzf preview; `filtered:false` means no `LEANTIME_USER_ID` and no `assignee_id` → all tickets) |
 | `leantime_get_ticket` | `id` | `{ found, id, headline, description, statusLabel, dueDate, url, markdown }` |
 
 ### Git — read-only

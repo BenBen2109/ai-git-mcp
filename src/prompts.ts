@@ -45,7 +45,12 @@ export function registerPrompts(server: McpServer): void {
       userText(
         [
           "Run the aibranch workflow:",
-          "1. Call `leantime_list_my_tickets` and show me the list.",
+          "1. Call `leantime_list_my_tickets`.",
+          "   - If the result has `filtered: false` (no LEANTIME_USER_ID configured), first call",
+          "     `leantime_list_users`, show me the people, let me pick one, then call",
+          "     `leantime_list_my_tickets` again with their `assignee_id`.",
+          "   - Otherwise just show me my tickets.",
+          "   I can also ask to browse another person's tickets at any time (same list_users → assignee_id flow).",
           "2. Ask me which ticket to use (by id).",
           `3. Call \`git_create_branch\` with that ticket_id${type ? ` and type \"${type}\"` : " (type defaults to feat)"}.`,
           "4. Confirm the branch you switched to.",

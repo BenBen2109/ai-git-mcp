@@ -162,13 +162,20 @@ export function ticketMarkdown(t: LeantimeTicket, labels?: Record<string, string
   ].join("\n");
 }
 
-/** Tickets assigned to LEANTIME_USER_ID, newest id first, capped at `limit`. */
-export async function listMyTickets(limit?: number): Promise<TicketSummary[]> {
+/**
+ * Tickets assigned to a user, newest id first, capped at `limit`.
+ * Filters by `assigneeId` when given, else by LEANTIME_USER_ID, else not at all.
+ */
+export async function listMyTickets(
+  limit?: number,
+  assigneeId?: string | number
+): Promise<TicketSummary[]> {
   const cap = limit ?? configuredPickLimit();
-  const me = process.env.LEANTIME_USER_ID;
+  const explicit = assigneeId != null && String(assigneeId).trim() !== "";
+  const filterBy = explicit ? String(assigneeId) : process.env.LEANTIME_USER_ID;
   const [labels, all] = await Promise.all([loadStatusLabels(), fetchAllTickets()]);
   let tickets = all;
-  if (me) tickets = tickets.filter((t) => String(t.editorId) === String(me));
+  if (filterBy) tickets = tickets.filter((t) => String(t.editorId) === String(filterBy));
   tickets.sort((a, b) => Number(b.id) - Number(a.id));
   return tickets.slice(0, cap).map((t) => summarize(t, labels));
 }

@@ -51,22 +51,43 @@ export function registerTools(server: McpServer): void {
   server.registerTool(
     "leantime_list_my_tickets",
     {
-      title: "List My Leantime Tickets",
-      description: `List Leantime tickets assigned to the configured user (LEANTIME_USER_ID), newest first.
+      title: "List Leantime Tickets By Assignee",
+      description: `List Leantime tickets for an assignee, newest first. Defaults to the configured user (LEANTIME_USER_ID).
 
-Use this to let the user pick a ticket before creating a branch (the aibranch workflow). Read-only.
+Use this to let the user pick a ticket before creating a branch (the aibranch workflow). To browse a different person's tickets, first call leantime_list_users to find their id, then pass it as assignee_id. Read-only.
 
 Args:
   - limit (number, optional): max tickets to return (1-100, default from LEANTIME_PICK_LIMIT or 30)
+  - assignee_id (string|number, optional): filter by this user's id; defaults to LEANTIME_USER_ID. Pass "" or omit for the default.
 
-Returns JSON: { count, tickets: [{ id, headline, statusLabel, projectName, dueDate, url }] }`,
-      inputSchema: { limit: z.number().int().min(1).max(100).optional().describe("Max tickets to return") },
+Returns JSON: { count, assigneeId, tickets: [{ id, headline, statusLabel, projectName, assignee, dueDate, url, description }] }`,
+      inputSchema: {
+        limit: z.number().int().min(1).max(100).optional().describe("Max tickets to return"),
+        assignee_id: z
+          .union([z.string(), z.number()])
+          .optional()
+          .describe("Filter by this assignee's user id (from leantime_list_users); defaults to LEANTIME_USER_ID"),
+      },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    async ({ limit }) => {
+    async ({ limit, assignee_id }) => {
       try {
-        const tickets = await listMyTickets(limit);
-        return ok({ count: tickets.length, tickets });
+        const tickets = await listMyTickets(limit, assignee_id);
+        const explicit = assignee_id != null && String(assignee_id).trim() !== "";
+        const effective = explicit ? String(assignee_id) : process.env.LEANTIME_USER_ID || null;
+        const result: Record<string, unknown> = {
+          count: tickets.length,
+          assigneeId: effective,
+          filtered: effective != null,
+          tickets,
+        };
+        if (effective == null) {
+          result.note =
+            "No assignee filter applied (LEANTIME_USER_ID is unset and no assignee_id was given). " +
+            "These are ALL tickets. To narrow to one person, call leantime_list_users, let the user pick, " +
+            "then call this tool again with their assignee_id.";
+        }
+        return ok(result);
       } catch (e) {
         return fail(e);
       }
