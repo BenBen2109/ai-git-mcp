@@ -16,7 +16,7 @@ import {
   status,
   undoLastCommit,
 } from "./git.js";
-import { postPr, sendMessage } from "./slack.js";
+import { postPr, resolveMentions, sendMessage } from "./slack.js";
 import { getTicketDetail, listMyTickets, listUsers } from "./tickets.js";
 
 type ToolResponse = {
@@ -396,7 +396,9 @@ Returns JSON: { url }`,
       title: "Slack Post PR",
       description: `Send a formatted PR notification to the configured Slack channel (Incoming Webhook). Used by the aipr workflow after a PR is created/updated.
 
-Requires SLACK_WEBHOOK_URL. Posts these fields: Author, PR (link), Preview (built from PR_PREVIEW_URL_TEMPLATE with the PR number), Ticket (if ticket_id given), Feat (the Leantime ticket title, else the PR title).
+Requires SLACK_WEBHOOK_URL. Posts these fields: Author, PR (link), Preview (built from PR_PREVIEW_URL_TEMPLATE with the PR number), Ticket (if ticket_id given), Feat (the Leantime ticket title, else the PR title), Reviewers (@-mentions).
+
+Mentions: by default uses SLACK_PR_REVIEWERS. Override with the mention arg — a comma-separated list of names (resolved via SLACK_USER_MAP), raw Slack ids (U.../S...), or "here"/"channel".
 
 Args:
   - title (string): PR title (used as Feat when there's no ticket)
@@ -404,6 +406,7 @@ Args:
   - number (number, optional): PR number, for the preview URL (parsed from url if omitted)
   - author (string, optional): PR author name
   - ticket_id (string|number, optional): Leantime ticket to include (its title becomes Feat)
+  - mention (string, optional): comma-separated mention tokens; overrides SLACK_PR_REVIEWERS
 
 Returns JSON: { ok: true }`,
       inputSchema: {
@@ -412,12 +415,13 @@ Returns JSON: { ok: true }`,
         number: z.number().int().optional().describe("PR number (for the preview URL)"),
         author: z.string().optional().describe("PR author name"),
         ticket_id: z.union([z.string(), z.number()]).optional().describe("Leantime ticket id to include"),
+        mention: z.string().optional().describe("Comma-separated mention tokens (names/ids/here/channel); overrides SLACK_PR_REVIEWERS"),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    async ({ title, url, number, author, ticket_id }) => {
+    async ({ title, url, number, author, ticket_id, mention }) => {
       try {
-        return ok({ ...(await postPr({ title, url, number, author, ticketId: ticket_id })) });
+        return ok({ ...(await postPr({ title, url, number, author, ticketId: ticket_id, mention })) });
       } catch (e) {
         return fail(e);
       }
@@ -432,14 +436,20 @@ Returns JSON: { ok: true }`,
 
 Args:
   - text (string): the message (Slack mrkdwn)
+  - mention (string, optional): comma-separated mention tokens (names via SLACK_USER_MAP, Slack ids, or here/channel) prepended to the message
 
 Returns JSON: { ok: true }`,
-      inputSchema: { text: z.string().min(1, "Message text is required").describe("Message text (Slack mrkdwn)") },
+      inputSchema: {
+        text: z.string().min(1, "Message text is required").describe("Message text (Slack mrkdwn)"),
+        mention: z.string().optional().describe("Comma-separated mention tokens prepended to the message"),
+      },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    async ({ text }) => {
+    async ({ text, mention }) => {
       try {
-        await sendMessage(text);
+        const mentions = resolveMentions(mention);
+        const body = mentions.length ? `${mentions.join(" ")} ${text}` : text;
+        await sendMessage(body);
         return ok({ ok: true });
       } catch (e) {
         return fail(e);

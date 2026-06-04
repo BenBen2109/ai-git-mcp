@@ -40,6 +40,46 @@ export interface PrMessageInput {
   action?: "created" | "updated";
   author?: string;
   ticketId?: string | number;
+  /** Comma-separated tokens to @-mention; overrides SLACK_PR_REVIEWERS when set. */
+  mention?: string;
+}
+
+/** Parse SLACK_USER_MAP (JSON: name/login → Slack member ID) safely. */
+function loadUserMap(): Record<string, string> {
+  try {
+    const m = JSON.parse(process.env.SLACK_USER_MAP || "{}");
+    return m && typeof m === "object" ? m : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Resolve one mention token to Slack syntax, or null if unknown.
+ * Accepts: "here"/"channel", a raw `<@…>` mention, a Slack id (U…/W…/S…),
+ * or a name/login looked up in SLACK_USER_MAP.
+ */
+function resolveToken(token: string, map: Record<string, string>): string | null {
+  const t = token.trim();
+  if (!t) return null;
+  const low = t.toLowerCase();
+  if (low === "here") return "<!here>";
+  if (low === "channel") return "<!channel>";
+  if (/^<[!@]/.test(t)) return t; // already a mention
+  if (/^[UW][A-Z0-9]{6,}$/.test(t)) return `<@${t}>`;
+  if (/^S[A-Z0-9]{6,}$/.test(t)) return `<!subteam^${t}>`;
+  const id = map[t] ?? map[low];
+  if (id) return /^S/.test(id) ? `<!subteam^${id}>` : `<@${id}>`;
+  return null; // unknown name → skip (avoid posting non-pinging @text)
+}
+
+/** Resolve a comma-separated mention spec into Slack mention strings. */
+export function resolveMentions(spec: string | undefined, map = loadUserMap()): string[] {
+  if (!spec) return [];
+  return spec
+    .split(",")
+    .map((s) => resolveToken(s, map))
+    .filter((v): v is string => Boolean(v));
 }
 
 /**
@@ -59,8 +99,12 @@ export interface PrTicketRef {
   headline: string;
 }
 
-/** Pure builder for the PR Slack message (Author / PR / Preview / Ticket / Feat). */
-export function formatPrMessage(input: PrMessageInput, ticket?: PrTicketRef | null): string {
+/** Pure builder for the PR Slack message (Author / PR / Preview / Ticket / Feat [/ Reviewers]). */
+export function formatPrMessage(
+  input: PrMessageInput,
+  ticket?: PrTicketRef | null,
+  mentions: string[] = []
+): string {
   const prNumber = input.number ?? (Number(input.url.match(/\/pull\/(\d+)/)?.[1]) || undefined);
   const preview = previewUrl(prNumber);
   const feat = ticket?.headline || input.title;
@@ -71,6 +115,7 @@ export function formatPrMessage(input: PrMessageInput, ticket?: PrTicketRef | nu
   if (preview) lines.push(`*Preview:* <${preview}>`);
   if (ticket) lines.push(`*Ticket:* <${ticket.url}|#${ticket.id} ${ticket.headline}>`);
   lines.push(`*Feat:* ${feat}`);
+  if (mentions.length) lines.push(`*Reviewers:* ${mentions.join(" ")}`);
   return lines.join("\n");
 }
 
@@ -86,7 +131,8 @@ export async function postPr(input: PrMessageInput): Promise<{ ok: true }> {
     }
   }
 
-  const text = formatPrMessage(input, ticket);
+  const mentions = resolveMentions(input.mention ?? process.env.SLACK_PR_REVIEWERS);
+  const text = formatPrMessage(input, ticket, mentions);
   await post({ text, blocks: [{ type: "section", text: { type: "mrkdwn", text } }] });
   return { ok: true };
 }

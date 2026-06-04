@@ -107,6 +107,31 @@ describe("formatPrMessage", () => {
     expect(msg).not.toContain("Preview:");
     expect(msg).not.toContain("Ticket:");
   });
+
+  it("adds a Reviewers line with resolved mentions", async () => {
+    const { formatPrMessage } = await import("../src/slack.js");
+    const msg = formatPrMessage({ title: "x", url: "https://github.com/o/r/pull/1" }, null, ["<@U1>", "<!here>"]);
+    expect(msg).toContain("*Reviewers:* <@U1> <!here>");
+  });
+});
+
+describe("resolveMentions", () => {
+  it("resolves names via map, raw ids, here/channel, and skips unknowns", async () => {
+    const { resolveMentions } = await import("../src/slack.js");
+    const map = { khanhld: "U012ABC", devs: "S999TEAM" };
+    expect(resolveMentions("khanhld, here, U777ZZZ, devs, nobody", map)).toEqual([
+      "<@U012ABC>",
+      "<!here>",
+      "<@U777ZZZ>",
+      "<!subteam^S999TEAM>",
+    ]);
+  });
+
+  it("returns [] for empty/undefined", async () => {
+    const { resolveMentions } = await import("../src/slack.js");
+    expect(resolveMentions(undefined, {})).toEqual([]);
+    expect(resolveMentions("", {})).toEqual([]);
+  });
 });
 
 describe("ticketMarkdown", () => {

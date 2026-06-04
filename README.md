@@ -127,6 +127,8 @@ Restart the client (or reload the MCP config). Then check the server is connecte
 | `LEANTIME_PICK_LIMIT` | optional | max tickets listed (default 30) |
 | `SLACK_WEBHOOK_URL` | Slack tools | Incoming Webhook URL; the channel is fixed on the Slack side |
 | `PR_PREVIEW_URL_TEMPLATE` | optional | Deploy-preview URL with a `{pr}` placeholder, e.g. `https://frontend-preview-{pr}--anymatemeproject.netlify.app`. Adds a Preview line to the Slack PR message |
+| `SLACK_USER_MAP` | optional | JSON map of name/login → Slack member ID, e.g. `{"khanhld":"U012ABC"}`, for @-mentions |
+| `SLACK_PR_REVIEWERS` | optional | Who to @-mention on every PR — comma list of names (from the map), raw Slack ids, or `here`/`channel` |
 
 The git-only tools (`git_status`, `git_staged_diff`, `git_commit`, `git_log_for_pr`,
 `git_create_branch`, `git_create_or_update_pr`, `git_undo_last_commit`) work **without any Leantime
@@ -237,8 +239,12 @@ directory) unless noted.
 
 | Tool | Params | Returns |
 |-|-|-|
-| `slack_post_pr` | `title`, `url`, `number?`, `author?`, `ticket_id?` | `{ ok }` — posts Author / PR / Preview / Ticket / Feat to the webhook channel |
-| `slack_send_message` | `text` | `{ ok }` — plain Slack mrkdwn message |
+| `slack_post_pr` | `title`, `url`, `number?`, `author?`, `ticket_id?`, `mention?` | `{ ok }` — posts Author / PR / Preview / Ticket / Feat / Reviewers (@-mentions) to the webhook channel |
+| `slack_send_message` | `text`, `mention?` | `{ ok }` — plain Slack mrkdwn message, optional @-mentions |
+
+**@-mentions:** Slack only pings by member id (`<@U…>`), not by display name. Set `SLACK_USER_MAP`
+to map names → ids, then list reviewers in `SLACK_PR_REVIEWERS` (or pass `mention` per call).
+`here`/`channel` work without any map.
 
 Notes:
 - `git_commit` fails with an actionable message if nothing is staged.
