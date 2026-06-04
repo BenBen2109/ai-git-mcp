@@ -193,14 +193,18 @@ export function registerPrompts(server: McpServer): void {
           "",
           "Workflow:",
           "1. Call `git_pr_view` to fetch the PR metadata and diff.",
+          "2. Look for a linked Leantime ticket in the PR body: a `#<id>` reference or a",
+          "   `.../tickets/showTicket/<id>` URL (PRs opened by aipr embed this block). If you find",
+          "   one, call `leantime_get_ticket` with that id and use its description as the spec to",
+          "   validate the PR against.",
           spec
-            ? `2. Fetch the spec from this Redmine issue and validate the PR against it: ${spec}`
-            : "2. (No spec provided — review on its own merits.)",
-          "3. Review the diff against the checklist: Functionality, Security, Error Handling,",
+            ? `3. Also fetch this Redmine issue and validate against it: ${spec}`
+            : "3. If no Leantime ticket is linked and no spec is given, review on its own merits.",
+          "4. Review the diff against the checklist: Functionality, Security, Error Handling,",
           "   Code Quality, Performance, Code Style/Readability. Cite concrete file paths and",
           "   line numbers, with code snippets and required fixes.",
-          "4. Write the review in ENGLISH, following the OUTPUT FORMAT below EXACTLY.",
-          "5. Show me the review, then call `git_pr_comment` to post it on the PR.",
+          "5. Write the review in ENGLISH, following the OUTPUT FORMAT below EXACTLY.",
+          "6. Show me the review, then call `git_pr_comment` to post it on the PR.",
           "",
           "Boundaries: do NOT approve or merge the PR (human review required); do NOT change code",
           "without explicit approval; do NOT review documentation-only changes as code.",
