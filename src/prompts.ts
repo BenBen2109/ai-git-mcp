@@ -44,18 +44,14 @@ export function registerPrompts(server: McpServer): void {
     ({ type }) =>
       userText(
         [
-          "Run the aibranch workflow. At each step, ALWAYS let me choose via an interactive",
-          "multiple-choice question (option chips) — do NOT just print a list and wait.",
-          "",
-          "1. Call `leantime_list_my_tickets`.",
-          "2. If the result has `filtered: false` (no LEANTIME_USER_ID configured), call",
-          "   `leantime_list_users` and ask me — as an interactive choice question — which person's",
-          "   tickets to show, then call `leantime_list_my_tickets` again with their `assignee_id`.",
-          "   (Same flow any time I ask for someone else's tickets.)",
-          "3. Ask me which ticket to use, as an interactive choice question: each option is one",
-          "   ticket (`#<id> <headline>`). If there are more tickets than the question UI allows,",
-          "   show the most recent ones plus an 'Enter an id / search by keyword' option, and",
-          "   filter the list by my keyword before asking again.",
+          "Run the aibranch workflow:",
+          "1. ALWAYS pick the assignee first — even when LEANTIME_USER_ID is configured.",
+          "   Call `leantime_list_users` and ask me whose tickets to browse. If a user is",
+          "   configured (the one with `isConfigured: true`), offer it as the default but still",
+          "   let me choose someone else.",
+          "2. Call `leantime_list_my_tickets` with the chosen user's `assignee_id` and show me the",
+          "   list (id, headline, status, and the description snippet).",
+          "3. Ask me which ticket to use (by id).",
           `4. Call \`git_create_branch\` with the chosen ticket_id${type ? ` and type \"${type}\"` : " (type defaults to feat)"}.`,
           "5. Confirm the branch you switched to.",
         ].join("\n")
