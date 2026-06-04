@@ -396,30 +396,28 @@ Returns JSON: { url }`,
       title: "Slack Post PR",
       description: `Send a formatted PR notification to the configured Slack channel (Incoming Webhook). Used by the aipr workflow after a PR is created/updated.
 
-Requires SLACK_WEBHOOK_URL in the server env. If ticket_id is given, the linked Leantime ticket (headline + status) is included.
+Requires SLACK_WEBHOOK_URL. Posts these fields: Author, PR (link), Preview (built from PR_PREVIEW_URL_TEMPLATE with the PR number), Ticket (if ticket_id given), Feat (the Leantime ticket title, else the PR title).
 
 Args:
-  - title (string): PR title
+  - title (string): PR title (used as Feat when there's no ticket)
   - url (string): PR URL
-  - action ('created'|'updated', optional): controls the header (🚀 New PR / 🔄 PR Updated)
-  - author (string, optional), branch (string, optional), base (string, optional)
-  - ticket_id (string|number, optional): Leantime ticket to include
+  - number (number, optional): PR number, for the preview URL (parsed from url if omitted)
+  - author (string, optional): PR author name
+  - ticket_id (string|number, optional): Leantime ticket to include (its title becomes Feat)
 
 Returns JSON: { ok: true }`,
       inputSchema: {
         title: z.string().min(1).describe("PR title"),
         url: z.string().min(1).describe("PR URL"),
-        action: z.enum(["created", "updated"]).optional().describe("PR action for the header"),
-        author: z.string().optional().describe("PR author"),
-        branch: z.string().optional().describe("Head branch"),
-        base: z.string().optional().describe("Base branch"),
+        number: z.number().int().optional().describe("PR number (for the preview URL)"),
+        author: z.string().optional().describe("PR author name"),
         ticket_id: z.union([z.string(), z.number()]).optional().describe("Leantime ticket id to include"),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    async ({ title, url, action, author, branch, base, ticket_id }) => {
+    async ({ title, url, number, author, ticket_id }) => {
       try {
-        return ok({ ...(await postPr({ title, url, action, author, branch, base, ticketId: ticket_id })) });
+        return ok({ ...(await postPr({ title, url, number, author, ticketId: ticket_id })) });
       } catch (e) {
         return fail(e);
       }

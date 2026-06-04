@@ -84,6 +84,31 @@ describe("statusLabel", () => {
   });
 });
 
+describe("formatPrMessage", () => {
+  it("renders Author/PR/Preview/Ticket/Feat with ticket title as Feat", async () => {
+    process.env.PR_PREVIEW_URL_TEMPLATE = "https://frontend-preview-{pr}--anymatemeproject.netlify.app";
+    const { formatPrMessage } = await import("../src/slack.js");
+    const msg = formatPrMessage(
+      { title: "PR title", url: "https://github.com/o/r/pull/2514", author: "khanhld" },
+      { url: "https://lt/showTicket/3510", id: 3510, headline: "Fix Ctrl+A" }
+    );
+    expect(msg).toContain("*Author:* khanhld");
+    expect(msg).toContain("*PR:* <https://github.com/o/r/pull/2514>");
+    expect(msg).toContain("*Preview:* <https://frontend-preview-2514--anymatemeproject.netlify.app>");
+    expect(msg).toContain("*Ticket:* <https://lt/showTicket/3510|#3510 Fix Ctrl+A>");
+    expect(msg).toContain("*Feat:* Fix Ctrl+A");
+  });
+
+  it("uses PR title as Feat and omits Preview/Ticket when absent", async () => {
+    delete process.env.PR_PREVIEW_URL_TEMPLATE;
+    const { formatPrMessage } = await import("../src/slack.js");
+    const msg = formatPrMessage({ title: "Only PR", url: "https://github.com/o/r/pull/9" });
+    expect(msg).toContain("*Feat:* Only PR");
+    expect(msg).not.toContain("Preview:");
+    expect(msg).not.toContain("Ticket:");
+  });
+});
+
 describe("ticketMarkdown", () => {
   beforeAll(() => {
     process.env.LEANTIME_BASE_URL = "https://leantime.test";

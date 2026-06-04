@@ -36,44 +36,57 @@ export async function sendMessage(text: string): Promise<void> {
 export interface PrMessageInput {
   title: string;
   url: string;
+  number?: number;
   action?: "created" | "updated";
   author?: string;
-  branch?: string;
-  base?: string;
   ticketId?: string | number;
 }
 
-/** Build + send a PR notification using a fixed template. */
+/**
+ * Build the deploy-preview URL from PR_PREVIEW_URL_TEMPLATE (with a `{pr}`
+ * placeholder for the PR number). Returns null when unset or the number is unknown.
+ * Example template: https://frontend-preview-{pr}--anymatemeproject.netlify.app
+ */
+function previewUrl(prNumber?: number): string | null {
+  const tpl = process.env.PR_PREVIEW_URL_TEMPLATE;
+  if (!tpl || prNumber == null) return null;
+  return tpl.replace(/\{pr\}/g, String(prNumber));
+}
+
+export interface PrTicketRef {
+  url: string;
+  id: string | number;
+  headline: string;
+}
+
+/** Pure builder for the PR Slack message (Author / PR / Preview / Ticket / Feat). */
+export function formatPrMessage(input: PrMessageInput, ticket?: PrTicketRef | null): string {
+  const prNumber = input.number ?? (Number(input.url.match(/\/pull\/(\d+)/)?.[1]) || undefined);
+  const preview = previewUrl(prNumber);
+  const feat = ticket?.headline || input.title;
+
+  const lines: string[] = [];
+  lines.push(`*Author:* ${input.author ?? "—"}`);
+  lines.push(`*PR:* <${input.url}>`);
+  if (preview) lines.push(`*Preview:* <${preview}>`);
+  if (ticket) lines.push(`*Ticket:* <${ticket.url}|#${ticket.id} ${ticket.headline}>`);
+  lines.push(`*Feat:* ${feat}`);
+  return lines.join("\n");
+}
+
+/** Build + send a PR notification using the team's fixed field template. */
 export async function postPr(input: PrMessageInput): Promise<{ ok: true }> {
-  const isUpdate = input.action === "updated";
-  const header = isUpdate ? "🔄 PR Updated" : "🚀 New PR";
-
-  const contextBits: string[] = [];
-  if (input.author) contextBits.push(`👤 ${input.author}`);
-  if (input.branch) contextBits.push(`🌿 ${input.branch}${input.base ? ` → ${input.base}` : ""}`);
-
-  let ticketLine = "";
+  let ticket: PrTicketRef | null = null;
   if (input.ticketId != null) {
     try {
       const t = await getTicketDetail(input.ticketId);
-      if (t) ticketLine = `🎫 <${t.url}|#${t.id} ${t.headline}> · ${t.statusLabel}`;
+      if (t) ticket = { url: t.url, id: t.id, headline: t.headline };
     } catch {
       // ticket fetch is best-effort; skip on failure
     }
   }
 
-  const lines = [`*<${input.url}|${input.title}>*`];
-  if (contextBits.length) lines.push(contextBits.join("  •  "));
-  if (ticketLine) lines.push(ticketLine);
-
-  const blocks = [
-    { type: "header", text: { type: "plain_text", text: header, emoji: true } },
-    { type: "section", text: { type: "mrkdwn", text: lines.join("\n") } },
-  ];
-
-  // Fallback text for notifications / clients without block rendering.
-  const fallback = `${header}: ${input.title} — ${input.url}`;
-
-  await post({ text: fallback, blocks });
+  const text = formatPrMessage(input, ticket);
+  await post({ text, blocks: [{ type: "section", text: { type: "mrkdwn", text } }] });
   return { ok: true };
 }

@@ -126,6 +126,7 @@ Restart the client (or reload the MCP config). Then check the server is connecte
 | `LEANTIME_USER_ID` | recommended | numeric id used to filter *your* tickets |
 | `LEANTIME_PICK_LIMIT` | optional | max tickets listed (default 30) |
 | `SLACK_WEBHOOK_URL` | Slack tools | Incoming Webhook URL; the channel is fixed on the Slack side |
+| `PR_PREVIEW_URL_TEMPLATE` | optional | Deploy-preview URL with a `{pr}` placeholder, e.g. `https://frontend-preview-{pr}--anymatemeproject.netlify.app`. Adds a Preview line to the Slack PR message |
 
 The git-only tools (`git_status`, `git_staged_diff`, `git_commit`, `git_log_for_pr`,
 `git_create_branch`, `git_create_or_update_pr`, `git_undo_last_commit`) work **without any Leantime
@@ -236,7 +237,7 @@ directory) unless noted.
 
 | Tool | Params | Returns |
 |-|-|-|
-| `slack_post_pr` | `title`, `url`, `action?`, `author?`, `branch?`, `base?`, `ticket_id?` | `{ ok }` — formatted PR notification to the webhook channel (includes the Leantime ticket if `ticket_id` given) |
+| `slack_post_pr` | `title`, `url`, `number?`, `author?`, `ticket_id?` | `{ ok }` — posts Author / PR / Preview / Ticket / Feat to the webhook channel |
 | `slack_send_message` | `text` | `{ ok }` — plain Slack mrkdwn message |
 
 Notes:
