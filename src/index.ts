@@ -9,6 +9,7 @@
  * Transport: stdio (local). Config via env: LEANTIME_BASE_URL, LEANTIME_API_KEY,
  * LEANTIME_USER_ID, (optional) LEANTIME_PICK_LIMIT.
  */
+import "dotenv/config"; // load a local .env for dev/testing; never overrides config-provided env
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { registerPrompts } from "./prompts.js";
