@@ -44,14 +44,25 @@ export interface PrMessageInput {
   mention?: string;
 }
 
-/** Parse SLACK_USER_MAP (JSON: name/login → Slack member ID) safely. */
-function loadUserMap(): Record<string, string> {
+/**
+ * Parse an env var holding a JSON object of string→string, preserving key order.
+ * Returns {} on missing/invalid JSON or non-string values.
+ */
+function jsonObjectEnv(name: string): Record<string, string> {
   try {
-    const m = JSON.parse(process.env.SLACK_USER_MAP || "{}");
-    return m && typeof m === "object" ? m : {};
+    const m = JSON.parse(process.env[name] || "{}");
+    if (!m || typeof m !== "object") return {};
+    return Object.fromEntries(
+      Object.entries(m).filter(([, v]) => typeof v === "string")
+    ) as Record<string, string>;
   } catch {
     return {};
   }
+}
+
+/** Parse SLACK_USER_MAP (JSON: name/login → Slack member ID) safely. */
+function loadUserMap(): Record<string, string> {
+  return jsonObjectEnv("SLACK_USER_MAP");
 }
 
 /**
@@ -82,15 +93,44 @@ export function resolveMentions(spec: string | undefined, map = loadUserMap()): 
     .filter((v): v is string => Boolean(v));
 }
 
+export interface PreviewLink {
+  /** App name (from PR_PREVIEW_URLS keys); empty for the single back-compat template. */
+  label?: string;
+  url: string;
+}
+
 /**
- * Build the deploy-preview URL from PR_PREVIEW_URL_TEMPLATE (with a `{pr}`
- * placeholder for the PR number). Returns null when unset or the number is unknown.
- * Example template: https://frontend-preview-{pr}--anymatemeproject.netlify.app
+ * Build the deploy-preview links for a PR. Two sources, both substituting `{pr}`
+ * with the PR number:
+ *   - PR_PREVIEW_URLS: JSON map `label → template` for multiple apps, e.g.
+ *       {"Frontend":"https://frontend-preview-{pr}--anymatemeproject.netlify.app",
+ *        "Landing":"https://landing-preview-{pr}--landingpageme.netlify.app"}
+ *   - PR_PREVIEW_URL_TEMPLATE: a single unlabeled template (back-compat fallback,
+ *       used only when PR_PREVIEW_URLS yields nothing).
+ * Returns [] when the number is unknown or neither env is configured.
  */
-function previewUrl(prNumber?: number): string | null {
-  const tpl = process.env.PR_PREVIEW_URL_TEMPLATE;
-  if (!tpl || prNumber == null) return null;
-  return tpl.replace(/\{pr\}/g, String(prNumber));
+function previewLinks(prNumber?: number): PreviewLink[] {
+  if (prNumber == null) return [];
+  const sub = (tpl: string) => tpl.replace(/\{pr\}/g, String(prNumber));
+
+  const map = jsonObjectEnv("PR_PREVIEW_URLS");
+  const links: PreviewLink[] = Object.entries(map)
+    .filter(([, tpl]) => tpl)
+    .map(([label, tpl]) => ({ label, url: sub(tpl) }));
+  if (links.length) return links;
+
+  const single = process.env.PR_PREVIEW_URL_TEMPLATE;
+  return single ? [{ url: sub(single) }] : [];
+}
+
+/** Render the Preview field: inline for a single unlabeled link, bulleted otherwise. */
+function formatPreview(links: PreviewLink[]): string[] {
+  if (!links.length) return [];
+  if (links.length === 1 && !links[0].label) return [`*Preview:* <${links[0].url}>`];
+  return [
+    "*Preview:*",
+    ...links.map((l) => `• ${l.label ? `${l.label}: ` : ""}<${l.url}>`),
+  ];
 }
 
 export interface PrTicketRef {
@@ -106,13 +146,12 @@ export function formatPrMessage(
   mentions: string[] = []
 ): string {
   const prNumber = input.number ?? (Number(input.url.match(/\/pull\/(\d+)/)?.[1]) || undefined);
-  const preview = previewUrl(prNumber);
   const feat = ticket?.headline || input.title;
 
   const lines: string[] = [];
   lines.push(`*Author:* ${input.author ?? "—"}`);
   lines.push(`*PR:* <${input.url}>`);
-  if (preview) lines.push(`*Preview:* <${preview}>`);
+  lines.push(...formatPreview(previewLinks(prNumber)));
   if (ticket) lines.push(`*Ticket:* <${ticket.url}|#${ticket.id} ${ticket.headline}>`);
   lines.push(`*Feat:* ${feat}`);
   if (mentions.length) lines.push(`*Reviewers:* ${mentions.join(" ")}`);

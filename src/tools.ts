@@ -396,7 +396,9 @@ Returns JSON: { url }`,
       title: "Slack Post PR",
       description: `Send a formatted PR notification to the configured Slack channel (Incoming Webhook). Used by the aipr workflow after a PR is created/updated.
 
-Requires SLACK_WEBHOOK_URL. Posts these fields: Author, PR (link), Preview (built from PR_PREVIEW_URL_TEMPLATE with the PR number), Ticket (if ticket_id given), Feat (the Leantime ticket title, else the PR title), Reviewers (@-mentions).
+Requires SLACK_WEBHOOK_URL. Posts these fields: Author, PR (link), Preview, Ticket (if ticket_id given), Feat (the Leantime ticket title, else the PR title), Reviewers (@-mentions).
+
+Preview: set PR_PREVIEW_URLS to a JSON map of app name → URL template (each with a {pr} placeholder) to list several deploy links, e.g. {"Frontend":"https://frontend-preview-{pr}--anymatemeproject.netlify.app","Landing":"https://landing-preview-{pr}--landingpageme.netlify.app"}. PR_PREVIEW_URL_TEMPLATE remains as a single-link fallback.
 
 Mentions: by default uses SLACK_PR_REVIEWERS. Override with the mention arg — a comma-separated list of names (resolved via SLACK_USER_MAP), raw Slack ids (U.../S...), or "here"/"channel".
 
